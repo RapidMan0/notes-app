@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import DOMPurify from 'dompurify';
 import { api } from './api';
 
 export default function App() {
@@ -113,7 +114,14 @@ function Notes({ onAuthError }) {
           <h3>{note.title}</h3>
           {note.username && <small>de {note.username}</small>}
           {/* Permitem formatare HTML în notițe (bold, italic...) */}
-          <div dangerouslySetInnerHTML={{ __html: note.content }} />
+          <div
+            dangerouslySetInnerHTML={{
+              __html: DOMPurify.sanitize(note.content, {
+                ALLOWED_TAGS: ['b', 'i', 'br'],
+                ALLOWED_ATTR: [],
+              }),
+            }}
+          />
           {tab === 'mine' && <button onClick={() => remove(note.id)}>Șterge</button>}
         </article>
       ))}
@@ -139,7 +147,7 @@ function NewNote({ onCreated }) {
     <form className="card" onSubmit={submit}>
       <h2>Notiță nouă</h2>
       <input placeholder="Titlu" value={title} onChange={(e) => setTitle(e.target.value)} />
-      <textarea placeholder="Conținut (poți folosi <b>, <i>)" value={content} onChange={(e) => setContent(e.target.value)} />
+      <textarea placeholder="Conținut (poți folosi <b>, <i> și <br>)" value={content} onChange={(e) => setContent(e.target.value)} />
       <label>
         <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} /> Publică (o văd toți)
       </label>

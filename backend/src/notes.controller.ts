@@ -22,16 +22,29 @@ export class NotesController {
   // Notițele mele, cu căutare după titlu
   @Get()
   async list(@Req() req, @Query('search') search = '') {
-    try {
-      const result = await this.db.query(
-        `SELECT id, title, content, is_public, created_at FROM notes
-         WHERE user_id = ${req.user.sub} AND title ILIKE '%${search}%'
-         ORDER BY id DESC`,
+    if (typeof search !== 'string') {
+      throw new BadRequestException(
+        'Textul de căutare trebuie să fie un șir de caractere',
       );
-      return result.rows;
-    } catch (err) {
-      throw new BadRequestException(err.message);
     }
+
+    const normalizedSearch = search.trim();
+
+    if (normalizedSearch.length > 40) {
+      throw new BadRequestException(
+        'Textul de căutare nu poate depăși 40 de caractere',
+      );
+    }
+
+    const result = await this.db.query(
+      `SELECT id, title, content, is_public, created_at
+       FROM notes
+       WHERE user_id = $1 AND title ILIKE $2
+       ORDER BY id DESC`,
+      [req.user.sub, `%${normalizedSearch}%`],
+    );
+
+    return result.rows;
   }
 
   // Notițele publice ale tuturor utilizatorilor
@@ -39,40 +52,69 @@ export class NotesController {
   async listPublic() {
     const result = await this.db.query(
       `SELECT n.id, n.title, n.content, n.created_at, u.username
-       FROM notes n JOIN users u ON u.id = n.user_id
-       WHERE n.is_public ORDER BY n.id DESC`,
+       FROM notes n
+       JOIN users u ON u.id = n.user_id
+       WHERE n.is_public
+       ORDER BY n.id DESC`,
     );
+
     return result.rows;
   }
 
   @Get(':id')
   async get(@Param('id') id: string) {
     const result = await this.db.query(
-      'SELECT id, title, content, is_public, created_at FROM notes WHERE id = $1',
+      `SELECT id, title, content, is_public, created_at
+       FROM notes
+       WHERE id = $1`,
       [id],
     );
+
     if (result.rows.length === 0) {
       throw new NotFoundException('Notița nu există');
     }
+
     return result.rows[0];
   }
 
   @Post()
-  async create(@Req() req, @Body() body: { title: string; content: string; isPublic?: boolean }) {
+  async create(
+    @Req() req,
+    @Body()
+    body: {
+      title: string;
+      content: string;
+      isPublic?: boolean;
+    },
+  ) {
     if (!body.title || !body.content) {
-      throw new BadRequestException('Completează titlul și conținutul');
+      throw new BadRequestException(
+        'Completează titlul și conținutul',
+      );
     }
+
     const result = await this.db.query(
-      `INSERT INTO notes (user_id, title, content, is_public) VALUES ($1, $2, $3, $4)
+      `INSERT INTO notes (user_id, title, content, is_public)
+       VALUES ($1, $2, $3, $4)
        RETURNING id, title, content, is_public, created_at`,
-      [req.user.sub, body.title, body.content, !!body.isPublic],
+      [
+        req.user.sub,
+        body.title,
+        body.content,
+        Boolean(body.isPublic),
+      ],
     );
+
     return result.rows[0];
   }
 
   @Delete(':id')
   async remove(@Param('id') id: string) {
-    await this.db.query('DELETE FROM notes WHERE id = $1', [id]);
+    await this.db.query(
+      'DELETE FROM notes WHERE id = $1',
+      [id],
+    );
+
     return { deleted: true };
   }
 }
