@@ -6,6 +6,7 @@ import {
   Get,
   NotFoundException,
   Param,
+  ParseIntPipe,
   Post,
   Query,
   Req,
@@ -19,9 +20,12 @@ import { DbService } from './db.service';
 export class NotesController {
   constructor(private db: DbService) {}
 
-  // Notițele mele, cu căutare după titlu
+  // Notițele utilizatorului autentificat
   @Get()
-  async list(@Req() req, @Query('search') search = '') {
+  async list(
+    @Req() req,
+    @Query('search') search = '',
+  ) {
     if (typeof search !== 'string') {
       throw new BadRequestException(
         'Textul de căutare trebuie să fie un șir de caractere',
@@ -39,7 +43,8 @@ export class NotesController {
     const result = await this.db.query(
       `SELECT id, title, content, is_public, created_at
        FROM notes
-       WHERE user_id = $1 AND title ILIKE $2
+       WHERE user_id = $1
+         AND title ILIKE $2
        ORDER BY id DESC`,
       [req.user.sub, `%${normalizedSearch}%`],
     );
@@ -51,7 +56,11 @@ export class NotesController {
   @Get('public')
   async listPublic() {
     const result = await this.db.query(
-      `SELECT n.id, n.title, n.content, n.created_at, u.username
+      `SELECT n.id,
+              n.title,
+              n.content,
+              n.created_at,
+              u.username
        FROM notes n
        JOIN users u ON u.id = n.user_id
        WHERE n.is_public
@@ -62,16 +71,22 @@ export class NotesController {
   }
 
   @Get(':id')
-  async get(@Param('id') id: string) {
+  async get(
+    @Req() req,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     const result = await this.db.query(
       `SELECT id, title, content, is_public, created_at
        FROM notes
-       WHERE id = $1`,
-      [id],
+       WHERE id = $1
+         AND user_id = $2`,
+      [id, req.user.sub],
     );
 
     if (result.rows.length === 0) {
-      throw new NotFoundException('Notița nu există');
+      throw new NotFoundException(
+        'Notița nu există',
+      );
     }
 
     return result.rows[0];
@@ -94,7 +109,12 @@ export class NotesController {
     }
 
     const result = await this.db.query(
-      `INSERT INTO notes (user_id, title, content, is_public)
+      `INSERT INTO notes (
+         user_id,
+         title,
+         content,
+         is_public
+       )
        VALUES ($1, $2, $3, $4)
        RETURNING id, title, content, is_public, created_at`,
       [
@@ -109,11 +129,23 @@ export class NotesController {
   }
 
   @Delete(':id')
-  async remove(@Param('id') id: string) {
-    await this.db.query(
-      'DELETE FROM notes WHERE id = $1',
-      [id],
+  async remove(
+    @Req() req,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    const result = await this.db.query(
+      `DELETE FROM notes
+       WHERE id = $1
+         AND user_id = $2
+       RETURNING id`,
+      [id, req.user.sub],
     );
+
+    if (result.rows.length === 0) {
+      throw new NotFoundException(
+        'Notița nu există',
+      );
+    }
 
     return { deleted: true };
   }

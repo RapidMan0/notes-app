@@ -51,8 +51,19 @@ function AuthForm({ onLogin }) {
   return (
     <form className="card" onSubmit={submit}>
       <h2>{mode === 'login' ? 'Autentificare' : 'Cont nou'}</h2>
-      <input placeholder="Utilizator" value={username} onChange={(e) => setUsername(e.target.value)} />
-      <input placeholder="Parolă" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <input
+        placeholder="Utilizator"
+        autoComplete="username"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+      />
+      <input
+        placeholder="Parolă"
+        type="password"
+        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
       {error && <p className="error">{error}</p>}
       <button type="submit">{mode === 'login' ? 'Intră' : 'Creează contul'}</button>
       <p>
