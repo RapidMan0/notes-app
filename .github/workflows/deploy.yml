@@ -1,0 +1,56 @@
+name: Verificare si deploy
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  verificare:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descarca repository-ul
+        uses: actions/checkout@v4
+
+      - name: Configureaza Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Verifica backend-ul
+        working-directory: backend
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run build
+
+      - name: Verifica frontend-ul
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run build
+
+  deploy:
+    needs: verificare
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy pe Droplet
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            set -e
+            cd ~/notes-app
+            git pull --ff-only
+            docker compose up -d --build
+            docker image prune -f
+            docker compose ps
